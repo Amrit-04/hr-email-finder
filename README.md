@@ -31,6 +31,21 @@ On macOS/Linux, activate the virtual environment with `source .venv/bin/activate
 
 Open the dashboard at: **http://127.0.0.1:8787**
 
+## Running with Docker (Optional)
+
+If you prefer an isolated container instead of a local Python virtual environment:
+
+```bash
+docker compose up -d --build
+```
+
+Then open **http://127.0.0.1:8787**.
+
+- Your SQLite database is persisted in `./data/hr_email_finder.db`.
+- The container binds `127.0.0.1:8787:8787` so it remains local-only.
+- By default, `docker-compose.yml` points `FREELLMAPI_BASE_URL` to `http://host.docker.internal:3001` so the container can reach FreeLLMAPI running on your host machine. To override this for another container/host, set `DOCKER_FREELLMAPI_BASE_URL` in `.env` or change the URL in **Settings**.
+- Stop the container anytime with `docker compose down`.
+
 ## Configuring FreeLLMAPI
 
 1. Start your local [FreeLLMAPI](https://github.com/emmgmm/FreeLLMAPI) gateway (default `http://127.0.0.1:3001`).

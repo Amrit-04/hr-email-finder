@@ -1,0 +1,22 @@
+services:
+  hr-email-finder:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: hr-email-finder
+    ports:
+      - "127.0.0.1:8787:8787"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      HR_FINDER_HOST: "0.0.0.0"
+      HR_FINDER_PORT: "8787"
+      HR_FINDER_DB_PATH: "/app/data/hr_email_finder.db"
+      # Inside Docker, reach FreeLLMAPI running on the host via host.docker.internal
+      FREELLMAPI_BASE_URL: "${DOCKER_FREELLMAPI_BASE_URL:-http://host.docker.internal:3001}"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped

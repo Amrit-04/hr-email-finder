@@ -1,0 +1,187 @@
+{% extends "base.html" %}
+{% block title %}Find Contacts — HR Email Finder{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Find Contacts</h1>
+    <p class="page-desc">Discover publicly available HR, Talent Acquisition, and hiring manager emails with evidence and confidence scoring.</p>
+  </div>
+  <div class="actions-row">
+    <a href="/api/export/csv{% if history_id %}?history_id={{ history_id }}{% endif %}" class="btn">
+      <i data-lucide="download"></i> Export CSV
+    </a>
+  </div>
+</div>
+
+{% if not provider_status.healthy %}
+<div class="alert alert-warn">
+  <strong>Search Provider Notice:</strong> {{ provider_status.message }}
+  <a href="/settings" style="margin-left:8px;text-decoration:underline;">Configure in Settings</a>
+</div>
+{% endif %}
+
+<div class="card" style="margin-bottom:18px;">
+  <div class="mode-tabs">
+    <button type="button" class="mode-tab active" data-mode="company" onclick="setSearchMode('company')">
+      Discover Company Recruiters
+    </button>
+    <button type="button" class="mode-tab" data-mode="person" onclick="setSearchMode('person')">
+      Find Specific Person
+    </button>
+  </div>
+
+  <form id="discovery-form" onsubmit="startDiscoverySearch(event)">
+    <input type="hidden" id="search-mode-input" name="mode" value="company" />
+    <div class="form-grid">
+      <div class="form-field">
+        <label for="company-name-input">Company Name *</label>
+        <input id="company-name-input" name="company_name" class="input" placeholder="e.g. Thales, IBM, EXL, Adani" required />
+      </div>
+      <div class="form-field">
+        <label id="person-name-label" for="person-name-input">Recruiter / Person (Optional)</label>
+        <input id="person-name-input" name="person_name" class="input" placeholder="e.g. Deepshikha Gupta" />
+      </div>
+      <div class="form-field">
+        <label for="company-domain-input">Company Domain (Optional)</label>
+        <input id="company-domain-input" name="company_domain" class="input" placeholder="e.g. thalesgroup.com" />
+      </div>
+      <div class="form-field">
+        <label for="location-input">Location</label>
+        <input id="location-input" name="location" class="input" value="{{ settings.default_location }}" />
+      </div>
+      <div class="form-field">
+        <label for="department-input">Department / Role Filter</label>
+        <select id="department-input" name="department" class="select">
+          <option value="">All HR &amp; Recruiting</option>
+          <option value="Talent Acquisition">Talent Acquisition</option>
+          <option value="Technical Recruiter">Technical Recruiter</option>
+          <option value="HR Business Partner">HR Business Partner</option>
+          <option value="Engineering Hiring">Engineering Hiring Manager</option>
+          <option value="Campus Recruitment">Campus Recruitment</option>
+        </select>
+      </div>
+    </div>
+
+    <div style="margin-top:14px;display:flex;align-items:center;justify-content:space-between;gap:12px;">
+      <span class="small muted">Prioritizes {{ settings.default_location }} recruiting teams · Public sources only · Never fabricates emails</span>
+      <button id="search-submit-btn" type="submit" class="btn btn-primary">
+        <i data-lucide="search"></i> <span id="search-btn-label">Discover Recruiters</span>
+      </button>
+    </div>
+  </form>
+
+  <div id="progress-panel" class="progress-panel" style="display:none;">
+    <div style="display:flex;align-items:center;justify-content:space-between;">
+      <strong style="font-size:13px;">Discovery Pipeline Progress</strong>
+      <span id="progress-detail" class="small muted">Starting pipeline...</span>
+    </div>
+    <div class="stages-grid">
+      <div id="stage-company_id" class="stage-step">1. Identifying company</div>
+      <div id="stage-recruiter_discovery" class="stage-step">2. Discovering professionals</div>
+      <div id="stage-public_search" class="stage-step">3. Searching public info</div>
+      <div id="stage-email_extraction" class="stage-step">4. Extracting emails</div>
+      <div id="stage-domain_validation" class="stage-step">5. Checking domains</div>
+      <div id="stage-ranking" class="stage-step">6. Ranking results</div>
+    </div>
+  </div>
+</div>
+
+<div id="search-warnings"></div>
+
+<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+  <h2 style="margin:0;font-size:15px;font-weight:600;">
+    {% if history_id %}Cached Search Results (#{{ history_id }}){% else %}Discovered Contacts{% endif %}
+  </h2>
+  <span id="results-count" class="small muted">{{ contacts|length }} result(s)</span>
+</div>
+
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th>Name</th>
+        <th>Designation</th>
+        <th>Company</th>
+        <th>Email</th>
+        <th>Confidence</th>
+        <th>Verification Status</th>
+        <th>Source</th>
+        <th>Actions</th>
+      </tr>
+    </thead>
+    <tbody id="results-tbody">
+      {% if contacts %}
+        {% for c in contacts %}
+        <tr class="clickable" onclick="openContactDrawer({{ c.id }})">
+          <td>
+            <div style="font-weight:500;">
+              {{ c.name }}
+              {% if c.is_demo %}<span class="badge badge-demo">DEMO</span>{% endif %}
+            </div>
+            {% if c.location %}<div class="small muted">{{ c.location }}</div>{% endif %}
+          </td>
+          <td>{{ c.designation or "—" }}</td>
+          <td>{{ c.company_name }}</td>
+          <td>
+            {% if c.email %}
+              <span class="mono">{{ c.email }}</span>
+            {% else %}
+              <span class="muted small">Not discovered</span>
+            {% endif %}
+          </td>
+          <td>
+            <div class="confidence-wrap" title="{{ c.confidence_reason }}">
+              <div class="confidence-bar">
+                <div class="confidence-fill {% if c.confidence_score >= 70 %}high{% elif c.confidence_score >= 40 %}mid{% else %}low{% endif %}" style="width:{{ c.confidence_score }}%"></div>
+              </div>
+              <span>{{ c.confidence_score }}%</span>
+            </div>
+          </td>
+          <td>
+            {% if c.verification_status.value == "Publicly Found" %}
+              <span class="badge badge-public">Publicly Found</span>
+            {% elif c.verification_status.value == "Pattern Inferred" %}
+              <span class="badge badge-inferred">Pattern Inferred</span>
+            {% elif c.verification_status.value == "Domain Valid" %}
+              <span class="badge badge-valid">Domain Valid</span>
+            {% elif c.verification_status.value == "Invalid" %}
+              <span class="badge badge-invalid">Invalid</span>
+            {% else %}
+              <span class="badge badge-neutral">{{ c.verification_status.value }}</span>
+            {% endif %}
+          </td>
+          <td class="small muted">{{ c.sources[0].discovery_method if c.sources else "—" }}</td>
+          <td onclick="event.stopPropagation()">
+            <div class="actions-row">
+              {% if c.email %}
+                <button type="button" class="btn btn-sm" onclick="copyText('{{ c.email }}', event)" title="Copy email">
+                  <i data-lucide="copy"></i>
+                </button>
+              {% endif %}
+              {% if c.sources %}
+                <a class="btn btn-sm" href="{{ c.sources[0].source_url }}" target="_blank" rel="noopener noreferrer" title="Open source">
+                  <i data-lucide="external-link"></i>
+                </a>
+              {% endif %}
+              {% if c.profile_url %}
+                <a class="btn btn-sm" href="{{ c.profile_url }}" target="_blank" rel="noopener noreferrer" title="Open professional profile">
+                  <i data-lucide="user-round"></i>
+                </a>
+              {% endif %}
+              {% with contact=c %}{% include "partials/save_button.html" %}{% endwith %}
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      {% else %}
+        <tr>
+          <td colspan="8" class="muted" style="text-align:center;padding:28px;">
+            Run a search above to discover public HR contacts and verified emails.
+          </td>
+        </tr>
+      {% endif %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

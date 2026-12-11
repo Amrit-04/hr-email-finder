@@ -1,0 +1,87 @@
+<div>
+  <div style="margin-bottom:16px;">
+    <div style="font-size:18px;font-weight:600;">{{ contact.name }}</div>
+    <div class="muted">{{ contact.designation or "Role not listed" }} · {{ contact.company_name }}</div>
+    {% if contact.location %}<div class="small muted">{{ contact.location }}</div>{% endif %}
+  </div>
+
+  <div class="card" style="margin-bottom:14px;background:var(--bg-app);">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+      <span class="mono" style="font-size:13.5px;">{{ contact.email or "No email discovered" }}</span>
+      {% if contact.email %}
+        <button type="button" class="btn btn-sm" onclick="copyText('{{ contact.email }}', event)">Copy</button>
+      {% endif %}
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+      <span class="badge {% if contact.verification_status.value == 'Publicly Found' %}badge-public{% elif contact.verification_status.value == 'Pattern Inferred' %}badge-inferred{% else %}badge-neutral{% endif %}">
+        {{ contact.verification_status.value }}
+      </span>
+      <span class="badge badge-neutral">Confidence: {{ contact.confidence_score }} / 100</span>
+      <span class="badge badge-neutral">{{ contact.email_type.value }}</span>
+    </div>
+    <p class="small muted" style="margin:10px 0 0;">
+      <strong>Score breakdown:</strong> {{ contact.confidence_reason or "—" }}
+    </p>
+  </div>
+
+  {% if contact.profile_url %}
+  <div style="margin-bottom:14px;">
+    <a href="{{ contact.profile_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-sm">
+      <i data-lucide="user-round"></i> Open Professional Profile
+    </a>
+  </div>
+  {% endif %}
+
+  <div style="margin-bottom:16px;">
+    <h4 style="margin:0 0 8px;font-size:13px;">Supporting Sources ({{ contact.sources|length }})</h4>
+    {% for src in contact.sources %}
+      <div class="card" style="padding:10px 12px;margin-bottom:8px;background:var(--bg-app);">
+        <div style="display:flex;justify-content:space-between;gap:8px;">
+          <a href="{{ src.source_url }}" target="_blank" rel="noopener noreferrer" style="font-size:12.5px;font-weight:500;">
+            {{ src.source_title or src.source_url }}
+          </a>
+          <span class="badge badge-neutral">{{ src.discovery_method }}</span>
+        </div>
+        {% if src.evidence_snippet %}
+          <div class="small muted" style="margin-top:6px;">{{ src.evidence_snippet }}</div>
+        {% endif %}
+      </div>
+    {% else %}
+      <p class="small muted">No external sources attached.</p>
+    {% endfor %}
+  </div>
+
+  <div style="margin-bottom:16px;">
+    <h4 style="margin:0 0 8px;font-size:13px;">Technical Validation Metadata</h4>
+    <div class="card small muted" style="padding:10px 12px;background:var(--bg-app);">
+      <div>Syntax valid: <strong>{{ contact.validation_metadata.get("syntax_valid", "—") }}</strong></div>
+      <div>Has MX: <strong>{{ contact.validation_metadata.get("has_mx", contact.validation_metadata.get("company_has_mx", "—")) }}</strong></div>
+      {% set mx = contact.validation_metadata.get("mx_hosts") or contact.validation_metadata.get("company_mx_hosts") %}
+      {% if mx %}<div>MX Hosts: <span class="mono">{{ mx | join(", ") }}</span></div>{% endif %}
+      <div>Details: {{ contact.validation_metadata.get("details", "—") }}</div>
+    </div>
+  </div>
+
+  <form onsubmit="saveDrawerOutreach(event, {{ contact.id }})" style="display:flex;flex-direction:column;gap:10px;">
+    <h4 style="margin:0;font-size:13px;">Outreach &amp; Notes</h4>
+    <div class="grid-2">
+      <div class="form-field">
+        <label>Outreach Status</label>
+        <select name="outreach_status" class="select">
+          {% for st in outreach_statuses %}
+            <option value="{{ st }}" {% if contact.saved_info and contact.saved_info.outreach_status.value == st %}selected{% endif %}>{{ st }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-field">
+        <label>Follow-up Date</label>
+        <input type="date" name="follow_up_date" class="input" value="{{ contact.saved_info.follow_up_date if contact.saved_info and contact.saved_info.follow_up_date else '' }}" />
+      </div>
+    </div>
+    <div class="form-field">
+      <label>Personal Notes</label>
+      <textarea name="notes" rows="3" class="textarea" placeholder="Add notes about roles, referral, or outreach...">{{ contact.saved_info.notes if contact.saved_info else '' }}</textarea>
+    </div>
+    <button type="submit" class="btn btn-primary">Save Outreach Info</button>
+  </form>
+</div>

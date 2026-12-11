@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}HR Email Finder{% endblock %}</title>
+  <link rel="stylesheet" href="/static/css/app.css" />
+  <script src="https://unpkg.com/htmx.org@2.0.3" defer></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js" defer></script>
+  <script src="/static/js/app.js" defer></script>
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar">
+      <div>
+        <div class="brand">
+          <div class="brand-icon"><i data-lucide="mail-search"></i></div>
+          <div>
+            <div class="brand-name">HR Email Finder</div>
+            <div class="brand-sub">Evidence-first research</div>
+          </div>
+        </div>
+
+        <nav class="nav-list">
+          <a href="/" class="nav-item {% if active_nav == 'overview' %}active{% endif %}">
+            <i data-lucide="layout-dashboard"></i><span>Overview</span>
+          </a>
+          <a href="/find" class="nav-item {% if active_nav == 'find' %}active{% endif %}">
+            <i data-lucide="search"></i><span>Find Contacts</span>
+          </a>
+          <a href="/saved" class="nav-item {% if active_nav == 'saved' %}active{% endif %}">
+            <i data-lucide="bookmark"></i><span>Saved Contacts</span>
+          </a>
+          <a href="/history" class="nav-item {% if active_nav == 'history' %}active{% endif %}">
+            <i data-lucide="history"></i><span>Search History</span>
+          </a>
+          <a href="/settings" class="nav-item {% if active_nav == 'settings' %}active{% endif %}">
+            <i data-lucide="settings"></i><span>Settings</span>
+          </a>
+        </nav>
+      </div>
+
+      <div class="sidebar-footer">
+        <div style="margin-bottom:6px;font-weight:500;">Search Provider</div>
+        {% if provider_status is defined %}
+          <div class="status-pill">
+            <span class="dot {% if provider_status.healthy %}ok{% elif provider_status.reachable %}warn{% else %}err{% endif %}"></span>
+            <span>{% if provider_status.healthy %}FreeLLMAPI Ready{% elif provider_status.reachable %}Needs Search Key{% else %}Offline{% endif %}</span>
+          </div>
+        {% else %}
+          <div class="status-pill">
+            <span class="dot ok"></span><span>Local SQLite Ready</span>
+          </div>
+        {% endif %}
+        <div class="small muted" style="margin-top:8px;">Bound to 127.0.0.1</div>
+      </div>
+    </aside>
+
+    <main class="main">
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+
+  <div id="drawer-backdrop" class="drawer-backdrop" onclick="closeContactDrawer(event)">
+    <div class="drawer" onclick="event.stopPropagation()">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+        <h3 style="margin:0;font-size:16px;">Contact Evidence & Details</h3>
+        <button type="button" class="btn btn-sm" onclick="closeContactDrawer()">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+      <div id="drawer-content"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+</body>
+</html>

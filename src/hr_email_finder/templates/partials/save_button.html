@@ -1,0 +1,9 @@
+<button
+  type="button"
+  class="btn btn-sm {% if contact.is_saved %}btn-primary{% endif %}"
+  hx-post="/ui/contacts/{{ contact.id }}/toggle-save"
+  hx-swap="outerHTML"
+  title="{% if contact.is_saved %}Unsave contact{% else %}Save contact{% endif %}"
+>
+  <i data-lucide="bookmark"></i>
+</button>

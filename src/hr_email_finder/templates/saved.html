@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}Saved Contacts — HR Email Finder{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Saved Contacts</h1>
+    <p class="page-desc">Bookmark recruiters, track outreach &amp; replies, and schedule follow-up dates.</p>
+  </div>
+  <div class="actions-row">
+    <a href="/api/export/csv?saved_only=true" class="btn"><i data-lucide="download"></i> Export Saved CSV</a>
+  </div>
+</div>
+
+<div class="card" style="margin-bottom:16px;">
+  <form method="get" action="/saved" style="display:flex;gap:10px;">
+    <input name="q" class="input" value="{{ q }}" placeholder="Filter saved contacts by name, company, role, or email..." />
+    <button type="submit" class="btn btn-primary">Filter</button>
+  </form>
+</div>
+
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th>Contact</th>
+        <th>Company</th>
+        <th>Email &amp; Status</th>
+        <th>Outreach Status</th>
+        <th>Follow-up Date</th>
+        <th>Notes</th>
+        <th>Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% if contacts %}
+        {% for c in contacts %}
+        <tr class="clickable" onclick="openContactDrawer({{ c.id }})">
+          <td>
+            <div style="font-weight:500;">{{ c.name }}</div>
+            <div class="small muted">{{ c.designation or "—" }}</div>
+          </td>
+          <td>{{ c.company_name }}</td>
+          <td>
+            <div class="mono">{{ c.email or "Not found" }}</div>
+            <div class="small muted">{{ c.verification_status.value }} ({{ c.confidence_score }}%)</div>
+          </td>
+          <td><span class="badge badge-neutral">{{ c.saved_info.outreach_status.value if c.saved_info else "Not Contacted" }}</span></td>
+          <td class="small muted">{{ c.saved_info.follow_up_date or "—" }}</td>
+          <td class="small muted" style="max-width:260px;">{{ (c.saved_info.notes[:70] ~ "...") if c.saved_info and c.saved_info.notes|length > 70 else (c.saved_info.notes if c.saved_info else "—") }}</td>
+          <td onclick="event.stopPropagation()">
+            <div class="actions-row">
+              {% if c.email %}
+                <button type="button" class="btn btn-sm" onclick="copyText('{{ c.email }}', event)" title="Copy email">
+                  <i data-lucide="copy"></i>
+                </button>
+              {% endif %}
+              <button type="button" class="btn btn-sm" onclick="openContactDrawer({{ c.id }})">Edit Notes</button>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      {% else %}
+        <tr>
+          <td colspan="7" class="muted" style="text-align:center;padding:28px;">
+            No saved contacts yet. Bookmark contacts from <a href="/find">Find Contacts</a>.
+          </td>
+        </tr>
+      {% endif %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

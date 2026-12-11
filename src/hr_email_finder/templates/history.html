@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}Search History — HR Email Finder{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Search History</h1>
+    <p class="page-desc">Revisit previously discovered results directly from SQLite without repeating API calls.</p>
+  </div>
+</div>
+
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th>Company</th>
+        <th>Person</th>
+        <th>Mode</th>
+        <th>Location</th>
+        <th>Results</th>
+        <th>Status</th>
+        <th>Searched At</th>
+        <th>Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% if history %}
+        {% for h in history %}
+        <tr id="history-row-{{ h.id }}">
+          <td style="font-weight:500;">{{ h.company_name }}</td>
+          <td>{{ h.person_name or "—" }}</td>
+          <td><span class="badge badge-neutral">{{ h.search_mode.value }}</span></td>
+          <td class="small muted">{{ h.search_parameters.get("location", "India") }}</td>
+          <td>{{ h.results_count }}</td>
+          <td>
+            {% if h.status == "completed" %}
+              <span class="badge badge-public">completed</span>
+            {% elif h.status == "demo" %}
+              <span class="badge badge-demo">demo</span>
+            {% else %}
+              <span class="badge badge-inferred">{{ h.status }}</span>
+            {% endif %}
+          </td>
+          <td class="small muted">{{ h.searched_at }}</td>
+          <td>
+            <div class="actions-row">
+              <a href="/find?history_id={{ h.id }}" class="btn btn-sm">View Results</a>
+              <button type="button" class="btn btn-sm btn-danger" onclick="deleteHistoryItem({{ h.id }})">Delete</button>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      {% else %}
+        <tr>
+          <td colspan="8" class="muted" style="text-align:center;padding:28px;">
+            No search history recorded yet.
+          </td>
+        </tr>
+      {% endif %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

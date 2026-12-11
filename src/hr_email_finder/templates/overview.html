@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% block title %}Overview — HR Email Finder{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Overview</h1>
+    <p class="page-desc">Local-first discovery metrics, recent searches, and FreeLLMAPI search health.</p>
+  </div>
+  <div class="actions-row">
+    <a href="/find" class="btn btn-primary"><i data-lucide="search"></i> Find Contacts</a>
+  </div>
+</div>
+
+<div class="grid-4">
+  <div class="stat-card">
+    <div class="stat-label">Total Contacts Discovered</div>
+    <div class="stat-value">{{ stats.total_contacts }}</div>
+    <div class="stat-sub">{{ stats.saved_contacts }} saved for outreach</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Publicly Found Emails</div>
+    <div class="stat-value" style="color:var(--success);">{{ stats.publicly_found_emails }}</div>
+    <div class="stat-sub">Verified from public sources</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Pattern-Inferred Emails</div>
+    <div class="stat-value" style="color:var(--warning);">{{ stats.inferred_emails }}</div>
+    <div class="stat-sub">Clearly distinguished from public</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Companies Searched</div>
+    <div class="stat-value">{{ stats.companies_searched }}</div>
+    <div class="stat-sub">{{ stats.total_searches }} search run(s) logged</div>
+  </div>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <h2 class="card-title"><i data-lucide="activity"></i> Search Provider Health</h2>
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+      <div class="status-pill">
+        <span class="dot {% if provider_status.healthy %}ok{% elif provider_status.reachable %}warn{% else %}err{% endif %}"></span>
+        <span>{{ provider_status.provider }} — {% if provider_status.healthy %}Healthy{% elif provider_status.reachable %}Degraded{% else %}Offline{% endif %}</span>
+      </div>
+      <span class="mono small muted">{{ provider_status.base_url or "Not set" }}</span>
+    </div>
+    <p class="small muted" style="margin:0 0 12px;">{{ provider_status.message }}</p>
+
+    {% if provider_status.engines %}
+      <div class="small muted" style="margin-bottom:6px;">Available Engines:</div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;">
+        {% for eng in provider_status.engines %}
+          <span class="badge {% if eng.available %}badge-public{% else %}badge-neutral{% endif %}">
+            {{ eng.id }} {% if eng.available %}(ready){% else %}(no key){% endif %}
+          </span>
+        {% endfor %}
+      </div>
+    {% endif %}
+
+    <div class="small muted">
+      Logged provider requests: <strong>{{ usage.total_requests }}</strong> · Estimated search credits: <strong>{{ usage.total_credits }}</strong>
+    </div>
+    <div style="margin-top:12px;">
+      <a href="/settings" class="btn btn-sm"><i data-lucide="sliders-horizontal"></i> Configure Provider</a>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2 class="card-title"><i data-lucide="clock"></i> Recent Searches</h2>
+    {% if recent_searches %}
+      <div class="table-wrap" style="border:none;">
+        <table>
+          <thead>
+            <tr>
+              <th>Target</th>
+              <th>Mode</th>
+              <th>Results</th>
+              <th>When</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for item in recent_searches %}
+            <tr>
+              <td>
+                <div style="font-weight:500;">{{ item.company_name }}</div>
+                {% if item.person_name %}<div class="small muted">{{ item.person_name }}</div>{% endif %}
+              </td>
+              <td><span class="badge badge-neutral">{{ item.search_mode.value }}</span></td>
+              <td>{{ item.results_count }}</td>
+              <td class="small muted">{{ item.searched_at }}</td>
+              <td><a href="/find?history_id={{ item.id }}" class="btn btn-sm">Open</a></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="muted small">No searches executed yet. Start in <a href="/find">Find Contacts</a> or load clearly labelled demo data to preview the UI.</p>
+      <form method="post" action="/ui/demo/seed">
+        <button type="submit" class="btn btn-sm"><i data-lucide="sparkles"></i> Load Demo Sample Data</button>
+      </form>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

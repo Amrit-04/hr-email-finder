@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block title %}Settings — HR Email Finder{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Settings</h1>
+    <p class="page-desc">Configure FreeLLMAPI connection, search engine selection, caching, and location preferences.</p>
+  </div>
+</div>
+
+{% if saved_banner %}
+<div class="alert alert-ok">Settings saved locally to SQLite. API keys are never exposed to client JavaScript.</div>
+{% endif %}
+
+<div class="grid-2">
+  <div class="card">
+    <h2 class="card-title"><i data-lucide="key-round"></i> Provider &amp; Discovery Settings</h2>
+    <form method="post" action="/settings" style="display:flex;flex-direction:column;gap:14px;">
+      <div class="form-field">
+        <label for="freellmapi_base_url">FreeLLMAPI Base URL</label>
+        <input id="freellmapi_base_url" name="freellmapi_base_url" class="input" value="{{ settings.freellmapi_base_url }}" required />
+      </div>
+
+      <div class="form-field">
+        <label for="freellmapi_api_key">
+          FreeLLMAPI API Key
+          {% if settings.has_api_key %}
+            <span class="badge badge-public" style="margin-left:6px;">Configured ({{ settings.api_key_preview }})</span>
+          {% else %}
+            <span class="badge badge-neutral" style="margin-left:6px;">Not set</span>
+          {% endif %}
+        </label>
+        <input id="freellmapi_api_key" name="freellmapi_api_key" type="password" class="input" placeholder="Leave blank to keep existing key" autocomplete="off" />
+        <label style="display:flex;align-items:center;gap:6px;margin-top:4px;font-weight:400;">
+          <input type="checkbox" name="clear_api_key" value="true" /> Clear stored API key
+        </label>
+      </div>
+
+      <div class="grid-2">
+        <div class="form-field">
+          <label for="freellmapi_model">Model Selection (Optional LLM)</label>
+          <input id="freellmapi_model" name="freellmapi_model" class="input" value="{{ settings.freellmapi_model }}" />
+        </div>
+        <div class="form-field">
+          <label for="search_engine">Search Engine</label>
+          <select id="search_engine" name="search_engine" class="select">
+            <option value="auto" {% if settings.search_engine == "auto" %}selected{% endif %}>auto (FreeLLMAPI priority chain)</option>
+            {% for eng in provider_status.engines %}
+              <option value="{{ eng.id }}" {% if settings.search_engine == eng.id %}selected{% endif %}>
+                {{ eng.id }} ({{ "ready" if eng.available else "needs key" }})
+              </option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="form-field">
+          <label for="max_results_per_query">Results Limit per Query</label>
+          <input id="max_results_per_query" name="max_results_per_query" type="number" min="1" max="25" class="input" value="{{ settings.max_results_per_query }}" />
+        </div>
+        <div class="form-field">
+          <label for="default_location">Default Location Preference</label>
+          <input id="default_location" name="default_location" class="input" value="{{ settings.default_location }}" />
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="form-field">
+          <label for="cache_ttl_hours">Search Cache TTL (Hours)</label>
+          <input id="cache_ttl_hours" name="cache_ttl_hours" type="number" min="1" max="720" class="input" value="{{ settings.cache_ttl_hours }}" />
+        </div>
+        <div class="form-field" style="justify-content:center;gap:8px;">
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+            <input type="checkbox" name="cache_enabled" value="true" {% if settings.cache_enabled %}checked{% endif %} />
+            Enable Search Response Caching
+          </label>
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+            <input type="checkbox" name="enable_llm_extraction" value="true" {% if settings.enable_llm_extraction %}checked{% endif %} />
+            Enable Optional LLM Extraction
+          </label>
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+            <input type="checkbox" name="enable_grounding_fallback" value="true" {% if settings.enable_grounding_fallback %}checked{% endif %} />
+            Enable Gemini Google Search Grounding Fallback
+          </label>
+        </div>
+      </div>
+
+      <div>
+        <button type="submit" class="btn btn-primary"><i data-lucide="save"></i> Save Settings</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2 class="card-title"><i data-lucide="server"></i> FreeLLMAPI Live Diagnostics</h2>
+    <p class="small muted">{{ provider_status.message }}</p>
+    <div style="margin:12px 0;">
+      <div class="small muted">Reachable: <strong>{{ "Yes" if provider_status.reachable else "No" }}</strong></div>
+      <div class="small muted">Healthy Search Engines: <strong>{{ provider_status.engines | selectattr("available") | list | length }}</strong></div>
+      <div class="small muted">Ready Chat Models: <strong>{{ provider_status.available_models | length }}</strong></div>
+    </div>
+    {% if provider_status.available_models %}
+      <div class="small muted" style="margin-bottom:6px;">Available Models from FreeLLMAPI:</div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;">
+        {% for m in provider_status.available_models %}
+          <span class="badge badge-neutral mono">{{ m }}</span>
+        {% endfor %}
+      </div>
+    {% endif %}
+    <div class="alert alert-info" style="margin-top:16px;margin-bottom:0;">
+      You can operate HR Email Finder without an LLM configured. Deterministic email extraction, DNS/MX validation, and evidence-based confidence scoring work independently of any LLM.
+    </div>
+  </div>
+</div>
+{% endblock %}

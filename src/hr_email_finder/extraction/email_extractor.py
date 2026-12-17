@@ -52,6 +52,82 @@ PLACEHOLDER_DOMAINS = frozenset(
     }
 )
 
+PLACEHOLDER_LOCAL_PARTS = frozenset(
+    {
+        "jane.doe",
+        "john.doe",
+        "j.doe",
+        "janedoe",
+        "johndoe",
+        "jdoe",
+        "doej",
+        "janed",
+        "jane",
+        "doe",
+        "alex.smith",
+        "first.last",
+        "firstname.lastname",
+        "first_last",
+        "firstlast",
+        "first.l",
+        "flast",
+        "firstl",
+        "first",
+        "last",
+        "firstmiddle.last",
+        "johnmichael.doe",
+        "first.middle",
+        "john.michael",
+        "lastf",
+        "name",
+        "yourname",
+        "format",
+        "used",
+        "confirmed",
+        "example",
+        "sample",
+        "demo",
+        "test",
+    }
+)
+
+NON_PERSON_FUNCTIONAL_PREFIXES = frozenset(
+    {
+        "support",
+        "sales",
+        "press",
+        "media",
+        "marketing",
+        "info",
+        "contact",
+        "hello",
+        "manager",
+        "admin",
+        "billing",
+        "legal",
+        "privacy",
+        "security",
+        "abuse",
+        "postmaster",
+        "webmaster",
+        "ir",
+        "investor",
+        "investors",
+        "help",
+        "care",
+        "grievance",
+        "cards",
+        "operationsclearing",
+        "servicesmac",
+        "continuedlisting",
+        "staffinterpretations",
+        "symbol.reservation",
+        "market.intelligencedesk",
+        "las",
+        "or",
+    }
+)
+
 _ASSET_TLDS = frozenset(
     {"png", "jpg", "jpeg", "gif", "svg", "webp", "ico", "css", "js", "woff", "woff2", "map"}
 )
@@ -126,14 +202,32 @@ def domains_match(email_domain: str, company_domain: str | None) -> bool:
     return False
 
 
+def is_placeholder_email(email: str) -> bool:
+    if "@" not in email:
+        return False
+    local = email.strip().lower().split("@", 1)[0]
+    return local in PLACEHOLDER_LOCAL_PARTS
+
+
+def is_non_person_functional_email(email: str) -> bool:
+    if "@" not in email:
+        return False
+    local = email.strip().lower().split("@", 1)[0]
+    return local in NON_PERSON_FUNCTIONAL_PREFIXES
+
+
 def _is_valid_extracted_email(email: str, *, exclude_personal: bool) -> bool:
     if "@" not in email or ".." in email:
         return False
     local, domain = email.split("@", 1)
-    if not local or not domain or "." not in domain:
+    if not local or len(local) < 2 or not domain or "." not in domain:
+        return False
+    if domain.startswith("www."):
         return False
     tld = domain.rsplit(".", 1)[-1]
-    if tld in _ASSET_TLDS or len(tld) < 2 or tld.isdigit():
+    if tld in _ASSET_TLDS or len(tld) < 2 or len(tld) > 10 or tld.isdigit():
+        return False
+    if tld.startswith("com") and tld != "com":
         return False
     if domain in PLACEHOLDER_DOMAINS:
         return False

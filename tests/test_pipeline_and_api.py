@@ -62,8 +62,8 @@ class FakeSearchProvider(SearchProvider):
                     title="Thales India Contact Directory",
                     url="https://www.thalesgroup.com/en/countries/asia-pacific/india",
                     content=(
-                        "Press & Talent contacts: jane.doe@thalesgroup.com (Jane Doe) "
-                        "and alex.smith@thalesgroup.com (Alex Smith)."
+                        "Press & Talent contacts: rachel.green@thalesgroup.com (Rachel Green) "
+                        "and david.miller@thalesgroup.com (David Miller)."
                     ),
                     score=0.88,
                 ),
@@ -120,7 +120,7 @@ class FakeWebFetcher(PublicWebFetcher):
                 title="Thales India",
                 text=(
                     "Thales India offices. Contacts: "
-                    "jane.doe@thalesgroup.com, alex.smith@thalesgroup.com."
+                    "rachel.green@thalesgroup.com, david.miller@thalesgroup.com."
                 ),
                 mailto_emails=[],
                 allowed_by_robots=True,

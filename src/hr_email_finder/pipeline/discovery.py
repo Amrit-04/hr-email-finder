@@ -17,17 +17,24 @@ from hr_email_finder.db.repositories import (
 )
 from hr_email_finder.extraction.contact_parser import (
     ParsedContactCandidate,
+    _mentions_company,
     classify_hr_relevance,
     detect_india_location,
+    is_plausible_person_name,
     parse_search_hit_for_contacts,
 )
 from hr_email_finder.extraction.email_extractor import (
     domains_match,
     extract_domain,
     extract_emails,
+    is_non_person_functional_email,
+    is_placeholder_email,
     is_role_inbox,
 )
-from hr_email_finder.extraction.pattern_engine import infer_email_for_person
+from hr_email_finder.extraction.pattern_engine import (
+    format_email_by_pattern,
+    infer_email_for_person,
+)
 from hr_email_finder.models import (
     CompanyRecord,
     ContactRecord,
@@ -64,6 +71,25 @@ _AGGREGATOR_HOSTS = frozenset(
         "apollo.io",
         "lusha.com",
         "signalhire.com",
+        "contactout.com",
+        "tavily.com",
+        "tracxn.com",
+        "growjo.com",
+        "leadiq.com",
+        "skrap.ai",
+        "aeroleads.com",
+        "emailchaser.com",
+        "mailsfinder.com",
+        "himalayas.app",
+        "humantic.ai",
+        "theantijobboard.com",
+        "the-inroad.com",
+        "ownyourcareer.in",
+        "landed.jobs",
+        "insiderone.in",
+        "gullyhire.in",
+        "careersat.tech",
+        "expertia.ai",
         "facebook.com",
         "instagram.com",
         "youtube.com",
@@ -181,6 +207,15 @@ class DiscoveryPipeline:
         cached_hits = 0
         live_requests = 0
 
+        if "," in company_name:
+            parts = [p.strip() for p in company_name.split(",") if p.strip()]
+            if len(parts) > 1:
+                company_name = parts[0]
+                warnings.append(
+                    f"Detected multiple comma-separated companies; searching '{company_name}' "
+                    "first. Enter one company per search for best results."
+                )
+
         async def _safe_search(query: str, limit: int | None = None) -> list[SearchHit]:
             nonlocal cached_hits, live_requests
             try:
@@ -267,7 +302,7 @@ class DiscoveryPipeline:
             detail=f"Inspecting {len(all_hits)} public search hits and official pages",
         )
 
-        # Fetch official company pages respectfully (max 3 pages)
+        # Fetch official company pages respectfully (careers, contact, and top official hits)
         official_urls = self._pick_official_urls(company, all_hits)
         fetched_pages = []
         for u in official_urls:
@@ -275,15 +310,9 @@ class DiscoveryPipeline:
             if page and page.allowed_by_robots and (page.text or page.mailto_emails):
                 fetched_pages.append(page)
 
-        # Fetch official pages for explicit emails if domain is known
-        has_domain_emails_in_hits = any(
-            resolved_domain and domains_match(extract_domain(e), resolved_domain)
-            for h in all_hits
-            for e in extract_emails(f"{h.title} {h.content}")
-        )
+        # Always run targeted corporate email search when domain is known
         if (
             resolved_domain
-            and not has_domain_emails_in_hits
             and not any(
                 "unreachable" in w.lower() or "authentication failed" in w.lower()
                 for w in warnings
@@ -292,13 +321,25 @@ class DiscoveryPipeline:
             email_q = (
                 f'"{person_name}" "@{resolved_domain}"'
                 if person_name
-                else f'"@{resolved_domain}" recruiter OR careers OR hr'
+                else (
+                    f'site:{resolved_domain} '
+                    f'"careers@" OR "jobs@" OR "hr@" OR "@{resolved_domain}"'
+                )
             )
             extra_hits = await _safe_search(email_q, min(5, per_query))
             for h in extra_hits:
                 if h.url not in seen_urls:
                     seen_urls.add(h.url)
                     all_hits.append(h)
+
+            if not any(
+                extract_emails(f"{h.title} {h.content}") for h in extra_hits
+            ):
+                fmt_hits = await _safe_search(f'"{resolved_domain}" "email format"', 4)
+                for h in fmt_hits:
+                    if h.url not in seen_urls:
+                        seen_urls.add(h.url)
+                        all_hits.append(h)
 
         await self._emit(
             on_progress,
@@ -319,6 +360,8 @@ class DiscoveryPipeline:
                 )
             )
             for email in page_emails:
+                if is_placeholder_email(email):
+                    continue
                 ed = extract_domain(email)
                 if resolved_domain and not domains_match(ed, resolved_domain):
                     continue
@@ -342,7 +385,8 @@ class DiscoveryPipeline:
                         discovery_method="official_website",
                     )
                 else:
-                    observed_domain_examples.append((email, None))
+                    if not is_non_person_functional_email(email):
+                        observed_domain_examples.append((email, None))
                     # Check if target person's name appears near email on official page
                     if person_name and all(
                         t.lower() in page.text.lower() for t in person_name.split() if len(t) >= 2
@@ -381,10 +425,15 @@ class DiscoveryPipeline:
                 resolved_domain and domains_match(hit_domain, resolved_domain)
             )
             for cand in parsed_list:
+                cand.emails = [
+                    em
+                    for em in cand.emails
+                    if not is_placeholder_email(em)
+                    and not is_non_person_functional_email(em)
+                    and (not resolved_domain or domains_match(extract_domain(em), resolved_domain))
+                ]
                 for em in cand.emails:
-                    if not is_role_inbox(em) and (
-                        not resolved_domain or domains_match(extract_domain(em), resolved_domain)
-                    ):
+                    if not is_role_inbox(em):
                         observed_domain_examples.append((em, cand.name))
                 e_type = EmailType.NOT_FOUND
                 if cand.emails:
@@ -401,10 +450,12 @@ class DiscoveryPipeline:
                     discovery_method="official_website" if is_official_hit else "public_search",
                 )
 
-            # Also harvest any non-role corporate emails in hits for pattern learning
+            # Also harvest real non-role corporate emails in hits for pattern learning
             for em in extract_emails(f"{hit.title} {hit.content}"):
                 if (
                     not is_role_inbox(em)
+                    and not is_placeholder_email(em)
+                    and not is_non_person_functional_email(em)
                     and resolved_domain
                     and domains_match(extract_domain(em), resolved_domain)
                 ):
@@ -467,9 +518,14 @@ class DiscoveryPipeline:
                     )
 
         # 3e. Apply pattern inference to discovered person candidates lacking a public email
-        if resolved_domain and observed_domain_examples:
+        if resolved_domain:
+            consensus_pattern, consensus_urls = self._extract_format_consensus(
+                all_hits, resolved_domain
+            )
             for wc in candidates_map.values():
-                if wc.email is None and "Recruiting Inbox" not in wc.name:
+                if wc.email is not None or "Recruiting Inbox" in wc.name:
+                    continue
+                if observed_domain_examples:
                     inferred = infer_email_for_person(
                         wc.name, resolved_domain, observed_domain_examples, allow_generic=False
                     )
@@ -485,6 +541,26 @@ class DiscoveryPipeline:
                                 evidence_snippet=(
                                     f"Inferred pattern '{inferred.pattern}' from examples: "
                                     + ", ".join(inferred.supporting_examples[:3])
+                                ),
+                                discovery_method="pattern_inference",
+                            )
+                        )
+                elif consensus_pattern and len(consensus_urls) >= 2:
+                    cand_addr = format_email_by_pattern(
+                        wc.name, resolved_domain, consensus_pattern
+                    )
+                    if cand_addr:
+                        wc.email = cand_addr
+                        wc.email_type = EmailType.PATTERN_INFERRED
+                        wc.pattern_example_count = 0
+                        wc.is_generic_pattern = True
+                        wc.sources.append(
+                            SourceRecord(
+                                source_url=consensus_urls[0],
+                                source_title=f"{company.name} Public Format Consensus",
+                                evidence_snippet=(
+                                    f"Directory consensus reports '{consensus_pattern}' format "
+                                    f"for {resolved_domain}; mailbox not directly confirmed."
                                 ),
                                 discovery_method="pattern_inference",
                             )
@@ -628,18 +704,20 @@ class DiscoveryPipeline:
         best_score = -1
         best_title = ""
 
-        for hit in hits:
+        for idx, hit in enumerate(hits):
             host = extract_domain(hit.url)
             if not host or any(agg in host for agg in _AGGREGATOR_HOSTS):
                 continue
-            score = 0
+            score = max(0, 4 - idx)
             host_flat = host.replace(".", "").replace("-", "")
             if norm_comp and norm_comp in host_flat:
-                score += 5
+                score += 10
             elif any(tok in host_flat for tok in comp_tokens):
-                score += 3
+                score += 4
             if company_name.lower() in hit.title.lower():
                 score += 2
+            if detect_india_location(f"{hit.title} {hit.content}"):
+                score += 1
             parsed = urlparse(hit.url)
             if parsed.path in ("", "/"):
                 score += 2
@@ -707,11 +785,46 @@ class DiscoveryPipeline:
             for hit in hits:
                 if domains_match(extract_domain(hit.url), company.domain) and hit.url not in urls:
                     urls.append(hit.url)
-                    if len(urls) >= 3:
-                        return urls
-        if company.website and company.website not in urls:
+                    if len(urls) >= 2:
+                        break
+            base = f"https://{company.domain}"
+            for suffix in ("/careers", "/contact", "/contact-us", ""):
+                cand = f"{base}{suffix}"
+                if cand not in urls:
+                    urls.append(cand)
+                if len(urls) >= 4:
+                    break
+        elif company.website and company.website not in urls:
             urls.append(company.website)
-        return urls[:3]
+        return urls[:4]
+
+    @staticmethod
+    def _extract_format_consensus(
+        hits: list[SearchHit], domain: str
+    ) -> tuple[str | None, list[str]]:
+        """Check if multiple public format pages agree on first.last for a domain."""
+        first_last_urls: list[str] = []
+        for hit in hits:
+            text = f"{hit.title} {hit.content}".lower()
+            if domain.lower() not in text and domain.lower() not in hit.url.lower():
+                continue
+            if (
+                any(
+                    marker in text
+                    for marker in (
+                        "first.last@",
+                        "[first].[last]",
+                        "jane.doe@",
+                        "john.doe@",
+                        "firstname.lastname@",
+                    )
+                )
+                and hit.url not in first_last_urls
+            ):
+                first_last_urls.append(hit.url)
+        if len(first_last_urls) >= 2:
+            return "first.last", first_last_urls
+        return None, []
 
     @staticmethod
     def _merge_candidate(
@@ -784,19 +897,23 @@ class DiscoveryPipeline:
             if not isinstance(item, dict):
                 continue
             name = str(item.get("name") or "").strip()
-            if not name or len(name.split()) < 2:
+            if not is_plausible_person_name(name, company.name):
                 continue
             idx_raw = item.get("source_index")
             idx = int(idx_raw) if isinstance(idx_raw, int) and 0 <= idx_raw < len(hits) else 0
             hit = hits[idx]
+            if not _mentions_company(f"{hit.title} {hit.content}", company.name, resolved_domain):
+                continue
 
             # Strict verification: only accept email/profile_url if verbatim present in snippets
             raw_email = item.get("email")
             verified_email: str | None = None
             if isinstance(raw_email, str) and "@" in raw_email:
                 cand_email = raw_email.strip().lower()
-                if cand_email in all_snippet_text and not re.search(
-                    r"@(gmail|yahoo|hotmail|outlook)\.com$", cand_email
+                if (
+                    cand_email in all_snippet_text
+                    and not is_placeholder_email(cand_email)
+                    and not re.search(r"@(gmail|yahoo|hotmail|outlook)\.com$", cand_email)
                 ):
                     verified_email = cand_email
 

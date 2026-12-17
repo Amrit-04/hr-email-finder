@@ -47,9 +47,10 @@ def format_email_by_pattern(person_name: str, domain: str, pattern: str) -> str 
     first = tokens[0]
     last = tokens[-1] if len(tokens) >= 2 else ""
 
-    if pattern == "first" and first:
+    if pattern == "first" and len(first) >= 2:
         local = first
-    elif not last:
+    elif not last or len(first) < 2 or len(last) < 2:
+        # Require a real multi-letter surname; do not guess first.last from 1-letter initials
         return None
     elif pattern == "first.last":
         local = f"{first}.{last}"
